@@ -4,9 +4,9 @@
 # This checkout may be shared between several build machines (Syncthing, NFS,
 # ...) with the Windows, macOS and Linux builds running CONCURRENTLY on
 # different machines. To make that safe, a build must not mutate anything
-# inside the shared checkout: two machines writing gephgui/node_modules,
-# gephgui/dist or a cargo target/ tree at the same time would corrupt each
-# other's builds (and thrash the sync). So every path a build writes lives
+# inside the shared checkout: two machines writing build artifacts or cargo
+# target/ trees at the same time would corrupt each other's builds. So every
+# path a build writes lives
 # under a machine-LOCAL root instead: sources are staged (copied) into it, all
 # intermediates land in it, and only the finished artifact is published back
 # into ./output/ — under a per-OS name, so no two machines ever write the same
@@ -48,6 +48,10 @@ get_version() {
 
 VERSION="$(get_version)" || return 1
 export VERSION
+
+# Use one Slint theme across all platform builds; callers may override it.
+export SLINT_STYLE="${SLINT_STYLE:-cosmic-light}"
+echo ">> Slint style: $SLINT_STYLE"
 
 echo ">> release version: $VERSION"
 
@@ -104,40 +108,7 @@ copy_tree() {
             (cd "$dst" && tar -xf -)
     fi
 }
-# copy_tree() {
-#     local src="$1" dst="$2"
-#     shift 2
-#     mkdir -p "$dst"
-#     if command -v rsync >/dev/null 2>&1; then
-#         local args=(-a --delete)
-#         local ex
-#         for ex in "$@"; do args+=(--exclude "/$ex"); done
-#         rsync "${args[@]}" "$src/" "$dst/"
-#     else
-#         local keep=""
-#         if [ -d "$dst/gephgui/node_modules" ]; then
-#             keep="$dst.keep-node_modules"
-#             rm -rf "$keep"
-#             mv "$dst/gephgui/node_modules" "$keep"
-#         fi
-#         rm -rf "$dst"
-#         mkdir -p "$dst"
-#         local args=(--anchored)
-#         local ex
-#         for ex in "$@"; do args+=(--exclude "./$ex"); done
-#         (cd "$src" && tar -cf - "${args[@]}" .) | (cd "$dst" && tar -xf -)
-#         if [ -n "$keep" ] && [ -d "$dst/gephgui" ]; then
-#             rm -rf "$dst/gephgui/node_modules"
-#             mv "$keep" "$dst/gephgui/node_modules"
-#         fi
-#     fi
-# }
-
-# Stage gephgui-wry and geph5 side by side under $LOCAL_SRC, mirroring the repo
-# layout — gephgui-wry's Cargo.toml [patch] entries point at ../geph5/…, so the
-# two must stay siblings (the flatpak manifest stages them the same way).
-# Build-artifact dirs are excluded: the frontend is npm-built in the STAGED
-# copy (build_frontend), never in the shared checkout.
+# Stage the Slint GUI and geph5 side by side under $LOCAL_SRC.
 
 stage_gephgui_slint() {
     copy_tree gephgui-slint "$LOCAL_SRC/gephgui-slint" .git target
@@ -152,24 +123,6 @@ stage_sources() {
     stage_gephgui_slint
     stage_geph5
 }
-# stage_gephgui_wry() {
-#     copy_tree gephgui-wry "$LOCAL_SRC/gephgui-wry" .git target gephgui/node_modules gephgui/dist
-# }
-# stage_geph5() {
-#     copy_tree geph5 "$LOCAL_SRC/geph5" .git target
-# }
-# stage_sources() {
-#     echo ">> staging sources into $LOCAL_SRC"
-#     stage_gephgui_wry
-#     stage_geph5
-# }
-
-# Build the frontend in the staged copy; rust-embed then embeds
-# $LOCAL_SRC/gephgui-wry/gephgui/dist when the staged crate is compiled.
-# build_frontend() {
-#     (cd "$LOCAL_SRC/gephgui-wry/gephgui" && npm i -f && npm run build)
-# }
-
 # publish SRC DST — drop a finished artifact into the shared output/ via a
 # temp file + same-directory rename, so machines syncing output/ never see a
 # half-written file under its final name.

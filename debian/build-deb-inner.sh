@@ -1,9 +1,9 @@
 #!/bin/bash
-# Build a Debian package containing the Geph GUI (gephgui-wry) plus the privileged
+# Build a Debian package containing the Geph Slint GUI plus the privileged
 # manager (geph5) and engine (geph5-client), and register the manager as a systemd
 # service on install. Runs INSIDE the Ubuntu 22.04 container that the top-level
 # build-deb.bash sets up — run that instead of this directly.
-# Result: ./output/geph-linux-<version>.deb
+# Result: ./output/geph-slint-deb-x64-<version>.deb
 
 set -e
 
@@ -17,10 +17,10 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 . ./build-common.bash
 
 # Get version using git describe
-PACKAGE_NAME="gephgui-wry"
+PACKAGE_NAME="geph-slint"
 ARCHITECTURE="amd64"
 MAINTAINER="Geph Team <contact@geph.io>"
-DEPENDS="libwebkit2gtk-4.1-0, libxdo3, nftables, iproute2, policykit-1"
+DEPENDS="nftables, iproute2, polkitd, pkexec"
 VERSION="${VERSION:-$(git describe --always)}"
 VERSION=${VERSION#v}
 
@@ -46,9 +46,9 @@ Priority: optional
 Architecture: $ARCHITECTURE
 Maintainer: $MAINTAINER
 Depends: $DEPENDS
-Description: Geph GUI using WRY
+Description: Geph privacy and censorship circumvention client
  Geph is a privacy-focused VPN with advanced censorship circumvention features.
- This package contains the GUI client built with WRY.
+ This package contains the Geph Slint GUI, manager, and engine.
 EOF
 
 # Initialize only submodules that are missing (uninitialized ones are prefixed
@@ -62,17 +62,13 @@ git submodule status --recursive 2>/dev/null \
         git submodule update --init --recursive "$sm"
     done
 
-# Stage sources into the machine-local build root and build there. npm installs
-# into the staged copy on a container-local filesystem, which also sidesteps
-# the old problem of host-populated node_modules losing the exec bit on
-# node_modules/.bin/vite.
+# Stage the Slint GUI and Geph engine sources into the machine-local build root.
+# Slint embeds its UI at compile time, so no Node.js or WebUI build is needed.
 stage_sources
-build_frontend
 
-# Build the Rust backend
-echo "Building gephgui-wry..."
-( cd "$LOCAL_SRC/gephgui-wry" && cargo build --locked --release )
-cp "$CARGO_TARGET_DIR/release/gephgui-wry" "$WORK_DIR/usr/bin/"
+echo "Building gephgui-slint..."
+( cd "$LOCAL_SRC/gephgui-slint" && cargo build --locked --release )
+cp "$CARGO_TARGET_DIR/release/gephgui-slint" "$WORK_DIR/usr/bin/"
 
 # Build the privileged manager (geph5) and engine (geph5-client) from the geph5
 # submodule and install both side-by-side (geph5 resolves geph5-client as a sibling
@@ -88,7 +84,7 @@ cat > "$WORK_DIR/usr/share/applications/geph.desktop" << EOF
 Type=Application
 Name=Geph
 Comment=Privacy and censorship circumvention tool
-Exec=/usr/bin/gephgui-wry
+Exec=/usr/bin/gephgui-slint
 Icon=geph
 Terminal=false
 Categories=Network;
@@ -105,7 +101,7 @@ fi
 cat > "$WORK_DIR/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
 set -e
-chmod +x /usr/bin/gephgui-wry /usr/bin/geph5 /usr/bin/geph5-client
+chmod +x /usr/bin/gephgui-slint /usr/bin/geph5 /usr/bin/geph5-client
 if [ -d /run/systemd/system ]; then
   /usr/bin/geph5 register-manager || echo "geph5 register-manager failed; the GUI will retry on launch"
 fi
@@ -125,7 +121,7 @@ chmod +x "$WORK_DIR/DEBIAN/prerm"
 # Build the package into a local temp file, then publish it into the shared
 # output/ via rename so other machines never sync a half-written .deb.
 echo "Building Debian package..."
-PACKAGE_FILE="$OUTPUT/geph-linux-${VERSION}.deb"
+PACKAGE_FILE="$OUTPUT/geph-slint-linux-deb-x64-${VERSION}.deb"
 dpkg-deb --build "$WORK_DIR" "$WORK_DIR.deb"
 publish "$WORK_DIR.deb" "$PACKAGE_FILE"
 rm -f "$WORK_DIR.deb"
