@@ -30,7 +30,7 @@ Modified based on the geph official "gephgui-pkg": https://github.com/geph-offic
 
    MacOS Apple Silicon (default): `bash build-macos-slint.bash`
    
-   MacOS Apple Silicon (Intel x86_64): `ARCHS="x86_64-apple-darwin" bash build-macos-slint.bash`
+   MacOS Intel (x86_64): `ARCHS="x86_64-apple-darwin" bash build-macos-slint.bash`
    
    Windows (x86_64 as default): `bash build-windows-slint.bash`
    
